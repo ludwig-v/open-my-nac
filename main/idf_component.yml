@@ -1,0 +1,7 @@
+dependencies:
+  idf: ">=5.0"
+  # esp_tinyusb: the IDF USB-device glue (S3 PHY grab, OTG interrupts, VBUS).
+  # The bare tinyusb stack alone never leaves the USB-Serial-JTAG PHY.
+  espressif/esp_tinyusb: "3.0.1"
+  # WS2812 status LED (RMT driver, header-only API)
+  espressif/led_strip: "^2.5"

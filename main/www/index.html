@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OPEN-MY-NAC</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:#0d1117; color:#c9d1d9; font:14px/1.45 ui-monospace,Menlo,Consolas,monospace; }
+  header { padding:10px 14px; background:#161b22; border-bottom:1px solid #30363d;
+           display:flex; flex-wrap:wrap; gap:12px; align-items:baseline; }
+  header h1 { font-size:16px; margin:0; color:#58a6ff; }
+  #sig { display:block; font-size:10.5px; color:#8b949e; font-weight:400; letter-spacing:.5px; }
+  #sig a { color:#8b949e; text-decoration:none; }
+  #sig a:hover { color:#58a6ff; text-decoration:underline; }
+  #st { color:#8b949e; font-size:12px; }
+  #st b { color:#c9d1d9; font-weight:600; }
+  .dot { display:inline-block; width:9px; height:9px; border-radius:50%; background:#6e7681; margin-right:4px; }
+  .dot.on { background:#3fb950; }
+  .row { padding:10px 14px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; background:#0d1117; }
+  button { background:#21262d; color:#c9d1d9; border:1px solid #30363d; border-radius:6px;
+           padding:8px 12px; font:inherit; cursor:pointer; }
+  button:hover { border-color:#58a6ff; }
+  #install { background:#1f6feb; border-color:#58a6ff; color:#fff; font-weight:700;
+             padding:9px 22px; font-size:15px; }
+  #install:disabled { opacity:.45; cursor:default; }
+  #term.on { border-color:#3fb950; color:#3fb950; }
+  input[type=text] { background:#0d1117; color:#c9d1d9; border:1px solid #30363d; border-radius:6px;
+           padding:8px 10px; font:inherit; }
+  #instst { color:#8b949e; font-size:12px; }
+  #fwbtn { border-color:#8957ed; }
+  #upwrap { display:flex; gap:8px; align-items:center; }
+  #upbar { width:0%; height:6px; background:#8957ed; border-radius:3px; transition:width .2s; }
+  #upst { color:#8b949e; font-size:12px; }
+  #log { margin:0 14px 58px; padding:10px; background:#010409; border:1px solid #30363d;
+         border-radius:6px; height:calc(100vh - 200px); overflow-y:auto; white-space:pre-wrap;
+         word-break:break-all; font-size:12.5px; }
+  #inwrap { position:fixed; bottom:0; left:0; right:0; padding:8px 14px; background:#161b22;
+            border-top:1px solid #30363d; display:flex; gap:6px; }
+  #in { flex:1; }
+  /* ---- real-terminal mode (proxy open): shell only, nothing else ---- */
+  #pr { display:none; align-self:center; color:#3fb950; font-weight:700; white-space:nowrap; }
+  body.term header, body.term .row { display:none; }
+  body.term #exit { display:block; position:fixed; top:6px; right:10px; z-index:5;
+                    background:#0d1117cc; color:#8b949e; border-color:#30363d; padding:3px 10px;
+                    font-size:12px; }
+  body.term #log { margin:8px; height:calc(100vh - 74px); background:#000; border:none;
+                   color:#d4f7d4; font-size:13px; }
+  body.term #inwrap { background:#000; border-top:1px solid #238636; }
+  body.term #in { background:#000; color:#d4f7d4; border-color:#238636; }
+</style>
+</head>
+<body>
+<header>
+  <h1>OPEN-MY-NAC<span id="sig"><a href="https://github.com/ludwig-v/open-my-nac" target="_blank" rel="noopener">ludwig-v / open-my-nac</a></span></h1>
+  <span id="st">.</span>
+  <span id="nacst"><span class="dot"></span>NAC .</span>
+</header>
+
+<div class="row">
+  <button id="install" onclick="doInstall()">⚡ INSTALL SSH</button>
+  <button id="term" onclick="doTerm()">⌨ TERMINAL NAC</button>
+  <span id="instst"></span>
+  <span style="flex-basis:100%;height:0"></span>
+  <input id="fwfile" type="file" accept=".bin" style="display:none">
+  <span id="upwrap">
+    <button id="fwbtn" onclick="pickfw()" title="POST /update - the S3 reboots, NAC USB link untouched">⬆ UPDATE FW</button>
+    <div id="upbar"></div>
+    <span id="upst"></span>
+  </span>
+</div>
+
+<button id="exit" onclick="sendcmd('proxy off')" title="close the terminal" style="display:none">✕ exit</button>
+<pre id="log"></pre>
+
+<div id="inwrap">
+  <span id="pr">$</span>
+  <input id="in" type="text" autocomplete="off" placeholder="terminal - help, status, fire…"
+         onkeydown="if(event.key==='Enter'){sendcmd(this.value);this.value='';}">
+</div>
+
+<script>
+let last = 0, instState = "idle", nacIp = "", pollBusy = false, termMode = false;
+const LINES = [];   // {sh:true|false, t:"text"} - single source of truth
+const $ = id => document.getElementById(id);
+const SHELL_RE = /^I \(\d+\) nac: » /;
+
+function render(){
+  const el = $('log');
+  const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+  let out = '';
+  for (const l of LINES) {
+    if (termMode && !l.sh) continue;          // terminal mode: shell stream only
+    out += l.t + "\n";
+  }
+  el.textContent = out;
+  if (atBottom || termMode) el.scrollTop = el.scrollHeight;
+}
+function pushLine(t, sh){
+  LINES.push({sh, t});
+  if (LINES.length > 800) LINES.splice(0, LINES.length - 600);
+  render();
+}
+
+async function sendcmd(t){
+  if (!t) return;
+  pushLine("$ " + t, true);
+  try {
+    const r = await fetch('/api', {method:'POST', body: JSON.stringify({action:'cmd', text:t})});
+    const j = await r.json();
+    if (j.out) for (const l of String(j.out).split("\n")) pushLine(l, true);
+  } catch(e) { pushLine("!! " + e, true); }
+  poll();
+}
+
+function doInstall(){
+  if (instState === 'running' && !confirm('install already running - restart it?')) return;
+  sendcmd('install');
+}
+function doTerm(){
+  if (!nacIp && !confirm("NAC not seen on the AP yet - proxy anyway?")) return;
+  sendcmd('proxy');
+}
+
+/* ---- firmware OTA (POST /update): the .bin is streamed to the inactive
+ * OTA slot; validated ESP-side, boot partition switched, reboot ~800 ms
+ * later. The NAC USB link is untouched: it just sees a re-enumeration. ---- */
+let otaBusy = false;
+function pickfw(){
+  if (otaBusy){ alert('update already in progress'); return; }
+  $('fwfile').click();
+}
+$('fwfile').addEventListener('change', () => {
+  const f = $('fwfile').files[0];
+  $('fwfile').value = '';
+  if (!f) return;
+  const mb = f.size / 1048576;
+  if (!/\.bin$/i.test(f.name)){ alert('needs the .bin (not the .zip/elf)'); return; }
+  if (mb < 0.25 || mb > 8){ alert('suspicious size: ' + mb.toFixed(2) + ' MB'); return; }
+  if (!confirm('Flash ' + f.name + ' (' + mb.toFixed(2) + ' MB)?\nThe S3 writes the inactive OTA slot then reboots - it stays plugged into the NAC.')) return;
+  otaBusy = true;
+  $('fwbtn').disabled = true;
+  const up = () => { $('upst').textContent = '…'; $('upbar').style.width = '0%'; };
+  up();
+  const x = new XMLHttpRequest();
+  x.open('POST', '/update');
+  x.upload.onprogress = e => {
+    if (e.lengthComputable){
+      const p = Math.round(100 * e.loaded / e.total);
+      $('upbar').style.width = p + '%';
+      $('upst').textContent = p + ' % (' + (e.loaded/1048576).toFixed(1) + '/' + (e.total/1048576).toFixed(1) + ' MB)';
+    }
+  };
+  x.onload = () => {
+    let ok = false;
+    try { ok = JSON.parse(x.responseText).ok === true; } catch(e) {}
+    if (!ok){ otaDone('✗ update refused: ' + (x.responseText || x.status)); return; }
+    $('upst').textContent = '✓ written - rebooting, waiting…';
+    let n = 0;
+    const iv = setInterval(() => {
+      if (++n > 45){ clearInterval(iv); otaDone('⚠ reboot not seen - check status'); return; }
+      fetch('/api?since=0').then(r => r.json()).then(() => {
+        clearInterval(iv); last = 0; LINES.length = 0;
+        otaDone('✓ new firmware booted'); poll();
+      }).catch(() => {});
+    }, 1500);
+  };
+  x.onerror = () => otaDone('✗ update failed (network?)');
+  x.send(f);
+});
+function otaDone(msg){
+  otaBusy = false;
+  $('fwbtn').disabled = false;
+  $('upst').textContent = msg;
+  $('upbar').style.width = '100%';
+}
+
+async function poll(){
+  if (pollBusy) return;            /* one poll at a time: concurrent polls would double-append */
+  pollBusy = true;
+  try {
+    const r = await fetch('/api?since=' + last);
+    const j = await r.json();
+    const wasTerm = termMode;
+    termMode = !!(j.proxy && j.proxy !== 'off');
+    if (termMode !== wasTerm) {
+      document.body.classList.toggle('term', termMode);
+      $('pr').style.display = termMode ? 'inline' : 'none';
+      $('in').placeholder = termMode ? 'type a command - Enter to send to the NAC…'
+                                     : 'terminal - help, status, fire…';
+      render();
+    }
+    if (j.seq < last) { LINES.length = 0; last = 0; }   /* ring cleared/reboot */
+    for (const l of j.log) {
+      if (l.i >= last) {
+        const m = l.t.match(SHELL_RE);
+        pushLine(m ? l.t.replace(SHELL_RE, '') : l.t, !!m);
+      }
+    }
+    if (j.seq > last) last = j.seq;
+    instState = j.inst || 'idle';
+    const ist = $('instst');
+    ist.textContent = instState==='idle' ? ''
+                    : instState + (j.istep ? ' - ' + j.istep : '');
+    ist.style.color = instState==='done' ? '#3fb950' : instState==='fail' ? '#f85149'
+                    : instState==='running' ? '#d29922' : '#8b949e';
+    $('install').disabled = instState === 'running';
+    $('term').classList.toggle('on', termMode);
+    $('st').innerHTML =
+      '<span class="dot ' + (j.armed?'on':'') + '"></span>' + (j.armed?'ARMED':'spent') +
+      ' &nbsp;USB <b>' + (j.mounted?'mounted':'-') + '</b>' +
+      ' &nbsp;boot <b>#' + (j.boot||'?') + '</b>' +
+      ' &nbsp;fw <b>v' + (j.fw||'?') + '</b> <b>' + (j.slot||'?') + '</b>' +
+      (j.arch && j.arch !== '?' ? ' &nbsp;arch <b>' + j.arch + '</b>' : '') +
+      ' &nbsp;auto <b>' + (j.auto?'on':'off') + '</b>';
+    nacIp = j.nacon ? (j.nacip || '') : '';
+    $('nacst').innerHTML = j.nacon
+      ? '<span class="dot on"></span>NAC <b>' + (j.nacip || j.nacmac || '?') + '</b>'
+      : '<span class="dot"></span>NAC <b>absent</b>'
+        + (j.nacip ? ' <span style="color:#6e7681">(was ' + j.nacip + ')</span>' : '');
+  } catch(e) { /* ap not up yet */ }
+  finally { pollBusy = false; }
+}
+
+poll();
+setInterval(poll, 700);
+</script>
+</body>
+</html>
