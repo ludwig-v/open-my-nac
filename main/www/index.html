@@ -42,6 +42,7 @@
   /* ---- real-terminal mode (proxy open): shell only, nothing else ---- */
   #pr { display:none; align-self:center; color:#3fb950; font-weight:700; white-space:nowrap; }
   body.term header, body.term .row { display:none; }
+  #exit { display:none; }
   body.term #exit { display:block; position:fixed; top:6px; right:10px; z-index:5;
                     background:#0d1117cc; color:#8b949e; border-color:#30363d; padding:3px 10px;
                     font-size:12px; }
@@ -71,7 +72,7 @@
   </span>
 </div>
 
-<button id="exit" onclick="sendcmd('proxy off')" title="close the terminal" style="display:none">✕ exit</button>
+<button id="exit" onclick="sendcmd('proxy off')" title="close the proxy and leave terminal mode">✕ exit terminal</button>
 <pre id="log"></pre>
 
 <div id="inwrap">
@@ -84,7 +85,7 @@
 let last = 0, instState = "idle", nacIp = "", pollBusy = false, termMode = false;
 const LINES = [];   // {sh:true|false, t:"text"} - single source of truth
 const $ = id => document.getElementById(id);
-const SHELL_RE = /^I \(\d+\) nac: » /;
+const SHELL_RE = /^I \([^)]*\) nac: » /;
 
 function render(){
   const el = $('log');

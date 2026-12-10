@@ -7,10 +7,12 @@
 The **NAC** (*Navigation Audio Connectée*) is the infotainment head unit
 built into many Peugeot / Citroën / DS / Fiat vehicles: navigation, wired
 CarPlay/Android Auto, Wi-Fi hotspot and connected services, all running a locked
-down Linux (i.MX6) box. That box still runs the vendor BSP Linux 3.10.53 it was
-born with around 2014: the kernel has never been refreshed since the first NAC
-(Wave 1) units in 2015, which is why an upstream usb-serial fix from 2014 (d979e9f9ecab)
-is still missing there and the bug below is still alive. This project turns a
+down Linux (i.MX6) box. That box still runs the vendor BSP Linux 3.10 it was
+born with around 2014 - builds never refreshed since the first NAC (Wave 1)
+units in 2015, spanning at least two kernel series (3.10.53-rt56 and 3.10.17-rt12,
+see [How the exploit works](#how-the-exploit-works)). The upstream usb-serial
+fix that closed this bug in 2014 (d979e9f9ecab) never reached any of them, so
+the bug below is still alive everywhere. This project turns a
 cheap ESP32-S3 into a USB gadget that exploits it, gets **root**, installs an SSH
 server, and gives you a browser terminal into your own car head unit. No soldering, no Raspberry Pi, no command line needed
 for the happy path, but read **[Read this first](#%EF%B8%8F-read-this-first-responsibility--security)**
@@ -76,10 +78,39 @@ RTS reset is a no-op there, so the board would stay in its ROM.)
    tells the story (orange blink = installing, solid green = done), and
    **http://192.168.4.1** on any device of that network shows live progress and
    then a real terminal into your car module (black screen, green text, root).
-   Works on both NAC hardware families: the installer picks the right binaries
-   automatically.
+   Works on every NAC generation without configuration: the board auto-detects
+   which exploit geometry the unit needs and the installer picks the matching
+   binaries; after install the status page also shows the NAC's kernel version.
 
 Future updates: **⬆ UPDATE FW** on the same page. No cable, ever again.
+
+---
+
+## How the exploit works
+
+The NAC exposes a USB host port. The ESP32-S3 enumerates there as a fake PL2303
+serial adapter (`067b:2303`) whose **configuration descriptor** is crafted: it
+declares more endpoints than the driver can track. When the vendor `usbserial`
+driver probes the device, its per-type endpoint-pointer arrays overflow on the
+stack just far enough to overwrite saved registers - the last written slot lands
+on the saved **LR**, so when probe returns, execution jumps into a small block of
+ARM code embedded in that same descriptor. The block calls `call_usermodehelper`
+and root runs the payload: firewall opened and a shell listener on port **31337**.
+The card then streams the SSH kit to that shell over Wi-Fi.
+
+The driver's stack frame differs slightly per kernel build, so there are two
+effective geometries ("combos"). The card tries them automatically at each
+contact and remembers which one wins:
+
+| NAC generation | kernel (`uname -r`) | overflowing table | saved LR at | endpoints streamed |
+|---|---|---|---|---|
+| NAC Wave 3, NAC Wave 4 | `3.10.53-rt56…` | bulk-IN @ sp+104 | slot 25 | 26 × bulk-IN |
+| NAC Wave 2, NAC AIO Wave 1, NAC AIO Wave 2 | `3.10.17-rt12…` | interrupt-IN @ sp+136 | slot 17 | 18 × int-IN |
+| NAC Wave 1 | to be confirmed | TBC | TBC | TBC |
+
+One operational quirk: the overflow wedges the host's hub thread afterwards, so
+there is **one exploit shot per NAC boot**. If you want to fire the exploit again
+you must power cycle the NAC (with the card plugged in): each boot gives one shot.
 
 ---
 
@@ -130,7 +161,7 @@ infotainment software entirely instead of patching it.
   refuses to boot. The rootfs is NOT signed, and that is precisely what this kit
   modifies (ssh.service, configs, tools). Keep it that way.
 - **Aging NAND: limit writes.** Most NACs store their rootfs on plain NAND flash
-  that is already dying of old age in the fleet (only the newest "NAC W4" moved
+  that is already dying of old age in the fleet (only the newest "NAC Wave 4" moved
   to eMMC for the rootfs and the maps). Flash wear is the main killer: run the
   install once, keep logs off the flash where you can (mount overlays, redirect
   noisy log files), and never use a rooted NAC as a data sink.
@@ -168,7 +199,8 @@ gadget's own descriptors win. `sdkconfig.defaults` carries the essentials:
 
 ## Credits & license
 
-- Original idea and first exploit write-up: **jcmfernandes**,
+- Original idea and first exploit write-up, targeting the 3.10.53-rt56 series:
+  **jcmfernandes**,
   [psa-nac-usbserial-overflow](https://github.com/jcmfernandes/psa-nac-usbserial-overflow).
   This repo is the all-in-one ESP32-S3 + Wi-Fi follow-up of that work.
 - Entire project **assisted by AI**: code, debugging and docs.

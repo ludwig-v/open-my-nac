@@ -45,9 +45,15 @@
 //--------------------------------------------------------------------+
 // DEVICE
 //--------------------------------------------------------------------+
-#define CFG_TUD_ENDPOINT0_SIZE 64
+/* FS spec caps EP0 maxpacket at 64 - keep SIZE=64. But the internal EP0 buffer
+ * (this fork's CFG_TUD_ENDPOINT0_BUFSIZE, default = SIZE) decides how much rides
+ * per arm: with 64, tinyusb re-arms EP0 per packet from the (WiFi-busy) task
+ * loop every ~10 ms and the NAC ci_hdrc URB completes short (~165 B). 512 lets
+ * DWC2 stream the whole config as ONE multi-packet DMA transfer. */
+#define CFG_TUD_ENDPOINT0_SIZE    64
+#define CFG_TUD_ENDPOINT0_BUFSIZE 512
 
-/* No class drivers - nothing to claim our 26-endpoint PL2303 config. */
+/* No class drivers - nothing to claim our 18-endpoint PL2303 config. */
 #define CFG_TUD_CDC            0
 #define CFG_TUD_MSC            0
 #define CFG_TUD_HID            0
