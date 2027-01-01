@@ -1134,10 +1134,11 @@ static void sta_task(void *arg)
     int best = -1;
     for (int i = 0; i < num; i++) {
         if (recs[i].ssid[0] == 0) continue;
+        if (strcmp((char *) recs[i].ssid, s) != 0) continue;   /* named SSID only */
         if (best < 0 || recs[i].rssi > recs[best].rssi) best = i;
     }
     if (best < 0) {
-        NLOG("sta: no APs found");
+        NLOG("sta: '%s' not found in scan", s);
         free(recs); free(s); vTaskDelete(NULL); return;
     }
     wifi_config_t wc;
