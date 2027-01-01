@@ -106,11 +106,11 @@ contact: Wave 2 units fire at once, and on the 3.10.53 units that blob is
 inert, so the install retries 3.10.53 seconds later on the same contact - one
 card covers both families automatically:
 
-| NAC generation | kernel (`uname -r`) | overflowing table | saved LR at | endpoints streamed (`eps`) | call_usermodehelper |
+| Unit | kernel (`uname -r`) | overflowing table | saved LR at | endpoints streamed (`eps`) | call_usermodehelper |
 |---|---|---|---|---|---|
-| NAC Wave 3, NAC Wave 4 | `3.10.53-rt56…` | bulk-IN @ sp+104 | slot 25 | 26 × bulk-IN | `0x8003e7c0` |
-| NAC AIO Wave 2 | `3.10.53-rt56…` | bulk-IN @ sp+104 | slot 25 | 26 × bulk-IN | `0x4003e7a0` |
-| NAC Wave 2, NAC AIO Wave 1 | `3.10.17-rt12…` | interrupt-IN @ sp+136 | slot 17 | 18 × int-IN | `0x40037f64` |
+| NAC Wave 3, NAC Wave 4, NAC CN Wave 4, RCC CN Wave 3 | `3.10.53-rt56…` | bulk-IN @ sp+104 | slot 25 | 26 × bulk-IN | `0x8003e7c0` |
+| NAC AIO Wave 2, RCC CN Wave 2 | `3.10.53-rt56…` | bulk-IN @ sp+104 | slot 25 | 26 × bulk-IN | `0x4003e7a0` |
+| NAC Wave 2, NAC AIO Wave 1, NAC CN Wave 2 | `3.10.17-rt12…` | interrupt-IN @ sp+136 | slot 17 | 18 × int-IN | `0x40037f64` |
 | NAC Wave 1 | `3.10.17-rt12… (ps-111011)` | interrupt-IN @ sp+148 | slot 18 | 19 × int-IN | `0x40041114` |
 
 The last column is the `call_usermodehelper` address each unit needs - it depends on
@@ -120,10 +120,12 @@ the kernel build (load base + symbol offset), which is why the AIO Wave 2 (loads
 3.10.53 combo (Wave 3/4); other builds need their measured value.
 
 Wave 2, Wave 3 and Wave 4 are automatic with the default card: the two baked-in
-defaults cover them and the fixed 3.10.17-first cycle needs no setting. AIO Wave 2
-and Wave 1 differ only by a constant - flash their preset (`open-my-nac-aio2.bin`,
-`open-my-nac-wave1.bin`), or set the constants once on any card with `family`,
-`helper` and `eps`. The NAC AIO Wave 1 shares the NAC Wave 2 geometry and helper.
+defaults cover them and the fixed 3.10.17-first cycle needs no setting - the same
+holds for the Chinese NAC CN Wave 2, NAC CN Wave 4 and RCC CN Wave 3. AIO Wave 2,
+Wave 1 and **RCC CN Wave 2** differ only by a constant - flash their preset
+(`open-my-nac-aio2.bin`, `open-my-nac-wave1.bin`), or set the constants once on any
+card with `family`, `helper` and `eps`. The NAC AIO Wave 1 shares the NAC Wave 2
+geometry and helper.
 
 The NAC Wave 1 geometry is derived, not yet field-tested; the
 `open-my-nac-wave1.bin` preset ships it (int-IN/19, helper `0x40041114`).
@@ -247,7 +249,7 @@ generation).
 | bin | fw label | defaults to |
 |---|---|---|
 | `open-my-nac.bin` | `1.6.0` | Wave 2 + Wave 3/4 automatic: helpers `0x40037f64` / `0x8003e7c0` |
-| `open-my-nac-aio2.bin` | `1.6.0-aio2` | AIO Wave 2: helper4 `0x4003e7a0` |
+| `open-my-nac-aio2.bin` | `1.6.0-aio2` | AIO Wave 2 and RCC CN Wave 2: helper4 `0x4003e7a0` |
 | `open-my-nac-wave1.bin` | `1.6.0-w1` | Wave 1 ps-111011: int-IN/19, helper `0x40041114` |
 
 The fw label shows in the web UI. Rebuild one preset by setting `NAC_PRESET`
