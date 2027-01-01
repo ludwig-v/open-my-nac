@@ -164,11 +164,15 @@ unit is usually the better connection of the two.
 Beyond diagnostics, root unlocks well-known upgrades in the NAC community:
 
 - **CarPlay and/or Android Auto full screen** on vehicles whose factory UI crops it :
-	- [Omelnyk55 work](https://github.com/Omelnyk55/nac_unchained) (including native Wireless Carplay / Android Auto)
-	- [Justin (DS Taiwan) work](https://github.com/afu1986/NAC-Carplay-AndroidAuto-fullscreen)
-	- [smeukinou work](https://github.com/smeukinou/AugmentedNacWave4)
+	- [NAC Unchained *by Omelnyk55*](https://github.com/Omelnyk55/nac_unchained) (including native Wireless Android Auto)
+	- [CarPlay / Android Auto Fullscreen *by Justin (DS Taiwan)*](https://github.com/afu1986/NAC-Carplay-AndroidAuto-fullscreen)
+	- [AugmentedNacWave4 *by smeukinou*](https://github.com/smeukinou/AugmentedNacWave4)
 - **Entirely new HMI**:
-	- [RWL-Dittrich](https://github.com/RWL-Dittrich/nachmi)
+	- [NACHMI *by RWL-Dittrich*](https://github.com/RWL-Dittrich/nachmi)
+- **Others**
+	- [Wave 2 tweaks *by kevinbioj*](https://github.com/kevinbioj/psa-nac-wave2-system-tweaks)
+	- [NAC Garage *by bogdancraciun67*](https://github.com/bogdancraciun67/nac-garage)
+	- [DOOM *by rootedetc*](https://github.com/rootedetc/doom-psa-nac)
 - **Custom carline**: the vehicle's own graphics, personalized. Not just the startup
   animation but also the car shown in the menus, the reverse / rear-view camera
   display and guidance lines, and so on.
