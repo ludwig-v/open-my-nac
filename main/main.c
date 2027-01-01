@@ -1436,12 +1436,33 @@ static void nac_exec(const char *line, char *out, size_t outsz)
             esp_wifi_disconnect();
             esp_wifi_set_mode(WIFI_MODE_AP);
             g_sta_on = false;
+            nvs_handle_t sh;
+            if (nvs_open("openmy", NVS_READWRITE, &sh) == ESP_OK) {
+                nvs_erase_key(sh, "sta_ssid");
+                nvs_erase_key(sh, "sta_pass");
+                nvs_commit(sh); nvs_close(sh);
+            }
             RET("sta: off");
         } else {
             char *s = malloc(strlen(rest) + 1);
             if (!s) RET("sta: oom");
             else {
                 snprintf(s, strlen(rest) + 1, "%s", rest);
+                /* remember so we auto-rejoin on next boot */
+                char ssid_part[33] = "", pass_part[65] = "";
+                const char *sp2 = strchr(rest, ' ');
+                if (sp2) {
+                    snprintf(ssid_part, sizeof ssid_part, "%.*s", (int)(sp2 - rest), rest);
+                    snprintf(pass_part, sizeof pass_part, "%s", sp2 + 1);
+                } else {
+                    snprintf(ssid_part, sizeof ssid_part, "%s", rest);
+                }
+                nvs_handle_t sh;
+                if (nvs_open("openmy", NVS_READWRITE, &sh) == ESP_OK) {
+                    nvs_set_str(sh, "sta_ssid", ssid_part);
+                    nvs_set_str(sh, "sta_pass", pass_part);
+                    nvs_commit(sh); nvs_close(sh);
+                }
                 xTaskCreate(sta_task, "sta", 6144, s, 5, NULL);
                 RET("sta: scanning (see log)");
             }
@@ -1867,6 +1888,27 @@ void app_main(void)
     }
 
     wifi_init();
+
+    /* STA auto-reconnect: reuse the same sta_task path the "sta" command
+     * uses, if creds were saved - AP stays up (APSTA), only STA is added. */
+    {
+        nvs_handle_t sh;
+        if (nvs_open("openmy", NVS_READONLY, &sh) == ESP_OK) {
+            char ssid[33] = "", pass[65] = "";
+            size_t slen = sizeof ssid, plen = sizeof pass;
+            if (nvs_get_str(sh, "sta_ssid", ssid, &slen) == ESP_OK && ssid[0]) {
+                nvs_get_str(sh, "sta_pass", pass, &plen);
+                char *s = malloc(strlen(ssid) + 1 + strlen(pass) + 1);
+                if (s) {
+                    sprintf(s, "%s %s", ssid, pass);
+                    NLOG("sta: auto-reconnect to saved '%s'", ssid);
+                    xTaskCreate(sta_task, "sta", 6144, s, 5, NULL);
+                }
+            }
+            nvs_close(sh);
+        }
+    }
+
     led_init();
 
     httpd_config_t hc = HTTPD_DEFAULT_CONFIG();
